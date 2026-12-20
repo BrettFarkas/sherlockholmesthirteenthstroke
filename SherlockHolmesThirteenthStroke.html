@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sherlock Holmes • The Thirteenth Stroke</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#182837,#090f17 75%);min-height:100vh;color:#f3e5c8;font:17px/1.45 Georgia,serif}
+main{width:min(94%,1000px);margin:auto;padding:3vh 0}header,nav,.bar,footer,form,#paths{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.bar,footer{justify-content:space-between}header{margin-bottom:18px}header div{margin-right:auto}
+h1,h2{margin:0;font-weight:normal;line-height:1.15}h1{font-size:clamp(23px,3.4vw,38px)}small,.label,footer{font:12px/1.6 monospace;color:#d9b570;letter-spacing:2px;text-transform:uppercase}
+button{cursor:pointer;background:#162431;border:1px solid #40505a;color:#eee0c5;border-radius:4px;padding:8px 13px;font:15px Georgia}
+button:hover,button:focus-visible{background:#294052;border-color:#d9b570}section,dialog{background:#111c27;border:1px solid #817052;box-shadow:0 16px 60px #0005}
+canvas{width:100%;display:block;image-rendering:pixelated;cursor:crosshair}#watch{width:58px;cursor:default}
+.bar{background:#1b2b38;padding:10px 2.2%;border-block:1px solid #47505a;font-size:21px}
+article{padding:14px 2.2% 20px}#story{min-height:3.1em;font-size:18px;white-space:pre-line}
+#paths{margin:12px 0 16px;gap:8px}#paths button{padding:5px 10px;color:#aad6da;font:14px monospace}
+form{flex-wrap:nowrap;background:#080f17;border:1px solid #867251;border-radius:3px;padding:6px 6px 6px 15px;color:#e7bd71;font:24px monospace}input{width:0;flex:1;outline:none;background:none;border:0;font:17px monospace;color:#fbe6bc}input::placeholder{color:#83929d}form:focus-within{border-color:#e6bc77}form button{background:#dbb775;color:#101923;font:bold 15px Georgia;padding:9px 21px}form button:hover{color:white}
+footer{letter-spacing:0;text-transform:none;color:#99acb7;margin-top:12px}footer button{background:none;border:none;color:#d4bf96;padding:4px 6px}
+dialog{width:min(520px,95%);color:inherit;padding:24px;white-space:pre-line}dialog::backdrop{background:#030710bb}h2{color:#ebc689}#close{float:right}
+@media(max-width:650px){main{padding:12px 0}#watch{width:42px}header{margin-bottom:10px}header nav{width:100%}nav button{flex:1;padding:5px}#story{font-size:16px}.bar{font-size:17px}.label,small{font-size:10px}input{font-size:16px}form button{padding:7px 10px}}
+</style>
+<main><header><canvas id="watch" width="48" height="54"></canvas><div><small>Sherlock Holmes</small><h1>The Thirteenth Stroke</h1></div>
+<nav><button data-c="notes">Casebook</button><button data-c="i">Inventory</button><button data-c="help">Help</button></nav></header>
+<section><canvas width="400" height="156" id="scene" aria-label="Adventure scene. Click to walk or use arrow keys."></canvas>
+<div class="bar"><span id="place"></span><span class="label" id="date"></span></div>
+<article><div id="story" role="status"></div><div id="paths"></div>
+<form><b>›</b><input id="cmd" autocomplete="off" aria-label="Command" placeholder="Try “talk to Watson”" autofocus><button>Enter ↵</button></form></article></section>
+<footer><nav><button data-c="look">Look</button><button data-c="hint">Hint</button><button data-c="save">Save</button><button data-c="load">Restore</button><button data-c="restart">Restart</button></nav><span>Arrow keys to walk · Type a command</span></footer></main>
+<dialog><button id="close">Close ×</button><h2></h2><p></p></dialog>
+<script>
+'use strict'
+const $=s=>document.querySelector(s), screenCanvas=$('#scene'),ctx=screenCanvas.getContext('2d'),input=$('input')
+let g=$('#watch').getContext('2d'),seed=1
+const ink='#09121e',gold='#e5ad59',cream='#ffe4a0',wood='#693b32',brass='#996037',blue='#386079',teal='#58c5c4'
+function r(x,y,w,h,c){g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))}
+function oval(x,y,a,b,c){for(let i=-b;i<=b;i++){let j=Math.round(a*Math.sqrt(1-i*i/b/b));r(x-j,y+i,2*j+1,1,c)}}
+function line(x,y,u,v,c,w=1){let n=Math.max(1,Math.abs(x-u),Math.abs(y-v));for(let i=0;i<=n;i++)r(x+(u-x)*i/n,y+(v-y)*i/n,w,w,c)}
+function rnd(n){seed=(seed*16807)%2147483647;return Math.floor(seed*n/2147483647)}
+function clock(x,y,s){
+ for(let [d,c] of [[0,ink],[1,gold],[2,brass],[3,cream]])oval(x,y,s-d,s-d,c)
+ for(let i=0;i<12;i++)r(x+(s-5)*Math.cos(i*Math.PI/6),y+(s-5)*Math.sin(i*Math.PI/6),1,2,wood)
+ line(x,y,x-s*.35,y-s*.4,ink,2);line(x,y,x+2,y-s*.65,ink);r(x,y,2,2,brass)}
+oval(24,6,6,6,gold);oval(24,6,4,4,ink);r(20,8,9,5,brass);clock(24,31,22)
+const bg=document.createElement('canvas');bg.width=400;bg.height=156;g=bg.getContext('2d')
+function glow(x,y,s,c){let q=g.createRadialGradient(x,y,0,x,y,s);q.addColorStop(0,c);q.addColorStop(1,'transparent');r(x-s,y-s,s*2,s*2,q)}
+function sky(day){
+ for(let i=0;i<120;i++)r(0,i,400,1,day?'hsl(195 34% '+(46+i*.29)+'%)':'hsl(211 40% '+(14+i*.31)+'%)')
+ glow(66,29,55,'#99dcfa80');oval(66,29,14,14,'#fff7cc')
+ for(let i=0;i<75;i++)r(rnd(400),rnd(67),rnd(50),1+rnd(3),'#a3cada20')
+ for(let k=0;k<2;k++)for(let x=0;x<400;x+=10+rnd(14)){
+ let y=57+rnd(29)+k*12,c=k?'#18293c':'#324962';r(x,y,24,120-y,c);r(x+4,y-9,4,10,c);r(x+3,y-10,6,2,c)
+ for(let j=0;j<7;j++)r(x+rnd(19),y+4+rnd(26),2,4,rnd(3)?'#577186':gold)}
+}
+function lamp(x,y){
+ r(x-2,y,5,52,ink);r(x,y,1,51,brass);r(x-5,y+47,11,6,ink)
+ oval(x,y-10,7,10,ink);r(x-7,y-15,15,13,ink);r(x-5,y-14,11,11,gold);r(x-3,y-13,7,9,'#fff9be');r(x,y-14,1,11,brass);r(x-1,y-24,3,6,ink);glow(x,y-8,34,'#ffac395f')}
+function win(x,y,w,h,lit){
+ r(x-3,y-3,w+6,h+6,ink);r(x,y,w,h,lit?gold:blue);r(x+2,y+2,w-4,h-4,lit?cream:'#233952')
+ for(let i=0;i<4;i++){r(x+i,y,1,h-i*5,lit?wood:ink);r(x+w-1-i,y,1,h-i*5,lit?wood:ink)}
+ r(x+w/2-1,y,2,h,ink);r(x,y+h*.42,w,2,ink);r(x-4,y+h,w+8,2,'#718190');if(lit)glow(x+w/2,y+h/2,29,'#ffa82b38')}
+function street(){
+ sky(false)
+ for(let x of [132,286]){r(x,4,13,38,wood);r(x-2,3,17,4,ink)}
+ for(let i=0;i<31;i++)r(101+i*.74,10+i,222-i*1.48,1,i%4?'#192539':'#23334a')
+ r(108,38,208,77,'#493643')
+ for(let i=0;i<650;i++)r(109+rnd(198),39+4*rnd(18),8,3,rnd(2)?'#573b42':'#372d3b')
+ for(let x of [108,179,242,312])r(x,38,5,76,'#83706a')
+ r(101,36,222,4,ink);r(105,70,214,4,ink)
+ for(let x of [119,152,254,286])for(let y of [44,80])win(x,y,18,24,rnd(3))
+ for(let i=0;i<36;i++)r(213-i,4+i,2*i+1,1,i%4?'#253448':'#334259')
+ r(182,39,62,72,'#41313a');clock(213,49,16)
+ oval(213,83,20,17,ink);oval(213,84,16,14,gold);r(193,83,41,30,ink);r(198,84,31,28,wood)
+ for(let x of [200,215]){r(x,86,11,22,ink);r(x+1,87,9,8,brass);r(x+1,98,9,9,wood);r(x+7,96,2,2,gold)}
+ for(let i=0;i<4;i++){r(190-4*i,111+i*3,47+i*8,3,ink);r(190-4*i,111+i*3,47+i*8,1,'#89909a')}
+ for(let x of [0,19,356,394]){line(x,112,x+3,46,ink,7);for(let i=0;i<65;i++){let a=x+rnd(71)-35,b=15+rnd(65);line(x+4,70,a,b,ink);oval(a,b,6+rnd(9),5+rnd(6),['#152b37','#10212c','#091922'][rnd(3)])}}
+ r(0,123,400,33,'#24364b')
+ for(let i=0;i<600;i++){let x=rnd(400),y=123+rnd(33);r(x,y,2+rnd(12),1,[ink,'#435977','#566a81','#182334'][rnd(4)]);if(i<85)r([118,310,213][i%3]+rnd(19)-9,y,rnd(10),1,'#f7b35385')}
+ for(let x=0;x<400;x+=7)if(x<156||x>267){r(x,91,2,32,ink);r(x-1,93,4,3,ink);r(x,88,1,5,ink);for(let y of [99,113,120])r(x,y,7,3,ink)}
+ for(let x of [118,310])lamp(x,70)
+}
+function desk(x,y,w){r(x,y,w,5,ink);r(x,y,w,2,gold);r(x+3,y+4,w-6,12,wood);for(let j of [x+3,x+w-8])r(j,y+5,5,21,wood);r(x+8,y+6,w-16,7,brass);r(x+w/2,y+8,4,2,gold)}
+function books(x){r(x,12,61,99,wood);for(let y=17;y<105;y+=18){r(x+4,y,53,15,ink);for(let a=x+5;a<x+54;a+=5){let h=8+rnd(7);r(a,y+15-h,4,h,[brass,'#934139','#33716e','#475479'][rnd(4)]);r(a,y+17-h,4,1,gold)}}}
+function machine(){
+ for(let x of [146,252]){r(x-5,23,11,91,brass);for(let i=0;i<13;i++)r(x-8,33+i*5,17,2,gold);oval(x,23,9,9,teal)}
+ for(let [s,c] of [[53,ink],[50,brass],[48,gold],[46,wood],[41,teal],[39,'#102338']])oval(200,62,s,s,c)
+ for(let i=0;i<32;i++){let a=i*Math.PI/16;oval(Math.round(200+45*Math.cos(a)),Math.round(62+45*Math.sin(a)),2,2,gold)}
+ glow(200,63,55,'#45eeeeba');clock(200,40,14);r(183,66,34,40,wood);r(179,87,42,5,gold);r(138,107,124,9,brass);r(134,114,132,4,ink)
+}
+function background(n){
+ seed=73+n;g=bg.getContext('2d')
+ if(!n)return street()
+ const glass=[6,7,8,12].includes(n)
+ r(0,0,400,156,[ink,'#305053','#603844','#344359','#47364b','#233447','#345','#456','#456','#593b34','#314b48','#463352','#456'][n])
+ if(glass){sky(n<10);r(0,0,400,115,'#61afa83b');for(let x=0;x<400;x+=33){r(x,0,3,115,ink);line(x,39,x+33,4,ink,2)}for(let y of [5,40,90])r(0,y,400,3,ink)}
+ else{
+ for(let x=0;x<400;x+=12){r(x,0,2,110,'#0002');for(let y=0;y<76;y+=13){r(x+5,y,3,5,'#ffffff11');r(x+4,y+2,5,1,'#ffffff11')}}
+ r(0,77,400,35,wood);for(let x=0;x<400;x+=22)r(x,80,20,29,'#41252b');for(let y of [4,76,109])r(0,y,400,2,brass)
+ for(let x of [41,332])win(x,23,31,44,n===9||n===10)
+ }
+ r(0,112,400,44,'#362635')
+ for(let y=113;y<156;y+=5)for(let x=-rnd(75);x<400;x+=75)r(x,y,74,4,['#573538','#694339','#583735'][rnd(3)])
+ if(!glass){oval(200,133,143,16,wood);oval(200,133,139,15,gold);oval(200,133,135,14,'#802f3c');oval(200,133,122,12,'#b46a47');oval(200,133,118,11,'#722736')}
+ if(n===1||n===10){
+ for(let i=0;i<19;i++){r(108+i*5,12+i*5,92,6,wood);r(108+i*5,12+i*5,92,1,gold);r(122+i*5,13+i*5,63,4,'#902f3d');r(108+i*5,i*5-12,2,25,brass)}
+ line(106,-12,204,86,gold,3);clock(271,38,22);desk(19,90,75);if(n===10)machine()
+ }
+ if(n===2){books(7);books(332);desk(105,87,96);r(142,83,19,5,cream);r(114,69,3,18,gold);oval(115,70,11,6,'#3d9582');glow(115,75,29,'#ffc75967')
+ r(226,14,65,97,wood);clock(258,39,22);r(240,62,37,44,ink);line(258,63,265,95,gold,2);oval(265,95,7,7,gold)
+ g.save();g.translate(222,125);g.rotate(-Math.PI/2);person(0,0,1,0,4);g.restore()}
+ if(n===3||n===9||n===5||n===7){
+ for(let i=0;i<4;i++){let y=10+i*6;r(0,y,400,5,brass);r(0,y,400,1,gold);r(84+i*6,y,5,109-y,brass)}
+ for(let x of [52,325]){desk(x-34,86,75);for(let j=0;j<5;j++){let a=x-25+j*12;r(a,67,4,16,cream);oval(a+2,80,5,6,[teal,'#ac5778',gold][rnd(3)])}}
+ if(n===3){clock(202,51,29);desk(158,89,90);r(183,81,37,8,blue);r(201,82,5,4,gold)}
+ if(n===9){r(143,35,104,78,wood);oval(195,78,39,32,ink);r(156,78,79,35,ink);for(let i=0;i<90;i++)r(163+rnd(62),106-rnd(20),5,5,rnd(2)?gold:'#f46334');glow(194,93,64,'#ff772a9c')}
+ if(n===5||n===7)machine()}
+ if(n===4||n===11){books(10);books(330);for(let x of [108,198,288]){r(x-28,12,56,63,gold);r(x-25,15,50,57,wood);oval(x,43,19,26,ink);oval(x,35,10,13,brass);oval(x,57,14,10,blue)}
+ desk(155,87,90);r(169,76,40,10,ink);r(174,73,26,9,gold);for(let i=0;i<29;i++)r(205+i,74-i,1,4+i,brass);oval(234,61,7,16,gold)}
+ if(n===11){for(let i=0;i<6;i++){let x=40+i*64;line(x,0,x+32,10,gold);line(x+32,10,x+64,0,gold);oval(x+32,11,3,4,cream);glow(x+32,11,18,'#ffe09655')}}
+ if(n===8){for(let x=10;x<400;x+=98){r(x,31,85,77,wood);r(x+4,36,77,65,'#a87c50');for(let i=0;i<9;i++)r(x+10,42+i*6,25+rnd(40),2,wood)}desk(135,87,132);r(171,80,50,8,cream)}
+ if(n===6||n===12){for(let x=15;x<400;x+=42){r(x-10,94,20,19,wood);r(x-13,92,26,5,brass);for(let i=0;i<19;i++){let a=x+rnd(41)-20,b=28+rnd(62);line(x,92,a,b,'#224338');oval(a,b,6,4,['#376f53','#194638','#498962'][rnd(3)]);if(i%5===0)oval(a,b,3,3,n===6?'#edc7af':'#e35865')}}desk(125,92,128);r(178,79,26,13,wood);r(178,82,26,2,gold)}
+ for(let x of [16,383]){r(x-3,55,6,24,brass);oval(x,51,5,9,cream);glow(x,52,35,'#ffbf545f')}
+}
+// Holmes, Watson, Lestrade, Ada, Vale, Rook, Pike and the registrar
+// Pixel rows, 12 columns wide. Dots are transparent. Feet share a baseline.
+const spriteColors={"K":"#000000","G":"#555555","H":"#808080","L":"#aaaaaa","R":"#aa0000","B":"#aa5500","Y":"#ffff55","W":"#ffffff","I":"#0000aa","N":"#0000aa","U":"#5555ff","C":"#00aaaa","T":"#005555","V":"#aa00aa","P":"#ff55ff","D":"#00aa00","A":"#55ff55"}
+const holmesFrames=[
+ [ // Front
+  '............/............/...BKBKB..../..BKBKBKB.../..BBBBBBB.../..YBBBBBY.../..YIYYYIY.../..YYYYYYY.../..YYYYYYY.../....YYY...../.KKKYYYKKK../.KKKWKWKKK../.GKKWKWKKG../.GBBWKWBBG../.GBBWKWBBG../.GBBBYBBBG../.GBBBBBBBG../.GBBBYBBBG../.YKKHHHKKY../.YGGGGGGGY../.YGGGGGGGY../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...HH.../..GG...HH.../..KK...KK.../..KK...KK.../..KK...KK.../..KK...KK...',
+  '............/............/...BKBKB..../..BKBKBKB.../..BBBBBBB.../..YBBBBBY.../..YIYYYIY.../..YYYYYYY.../..YYYYYYY.../....YYY...../.KKKYYYKKK../.KKKWKWKKK../.GKKWKWKKG../.GBBWKWBBG../.GBBWKWBBG../.GBBBYBBBG../.GBBBBBBBG../.GBBBYBBBG../.YKKHHHKKY../.YGGGGGGGY../.YGGGGGGGY../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...HH.../..KK...KK.../..KK...KK.../.......KK.../.......KK...',
+  '............/............/...BKBKB..../..BKBKBKB.../..BBBBBBB.../..YBBBBBY.../..YIYYYIY.../..YYYYYYY.../..YYYYYYY.../....YYY...../.KKKYYYKKK../.KKKWKWKKK../.GKKWKWKKG../.GBBWKWBBG../.GBBWKWBBG../.GBBBYBBBG../.GBBBBBBBG../.GBBBYBBBG../.YKKHHHKKY../.YGGGGGGGY../.YGGGGGGGY../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..HH...GG.../..HH...GG.../..HH...GG.../..KK...KK.../..KK...KK.../.......KK.../.......KK...',
+  '............/............/...BKBKB..../..BKBKBKB.../..BBBBBBB.../..YBBBBBY.../..YIYYYIY.../..YYYYYYY.../..YYYYYYY.../....YYY...../.KKKYYYKKK../.KKKWKWKKK../.GKKWKWKKG../.GBBWKWBBG../.GBBWKWBBG../.GBBBYBBBG../.GBBBBBBBG../.GBBBYBBBG../.YKKHHHKKY../.YGGGGGGGY../.YGGGGGGGY../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..HH...GG.../..HH...GG.../..HH...GG.../..KK...KK.../..KK...KK.../..KK...KK.../..KK...KK...',
+  '............/............/...BKBKB..../..BKBKBKB.../..BBBBBBB.../..YBBBBBY.../..YIYYYIY.../..YYYYYYY.../..YYYYYYY.../....YYY...../.KKKYYYKKK../.KKKWKWKKK../.GKKWKWKKG../.GBBWKWBBG../.GBBWKWBBG../.GBBBYBBBG../.GBBBBBBBG../.GBBBYBBBG../.YKKHHHKKY../..GGGGGGG.../..GGGGGGG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...HH.../..GG...KK.../..KK......../..KK......../..KK........',
+  '............/............/...BKBKB..../..BKBKBKB.../..BBBBBBB.../..YBBBBBY.../..YIYYYIY.../..YYYYYYY.../..YYYYYYY.../....YYY...../.KKKYYYKKK../.KKKWKWKKK../.GKKWKWKKG../.GBBWKWBBG../.GBBWKWBBG../.GBBBYBBBG../.GBBBBBBBG../.GBBBYBBBG../.YKKHHHKKY../.YGGGGGGGY../..GGGGGGG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...HH.../..GG...HH.../..GG...HH.../..KK...KK.../..KK...KK.../..KK...KK.../..KK...KK...'
+ ],
+ [ // Right (reflected for left)
+  '..KBKBK...../..BKBKBK..../.BKBKBKBKBBB/.KBHHHHHHH../.BHHHHHHYY../.BHHHHYYYYYY/..HHHHYYYY../..HHYYYYYY../..HHKKYY..../..GKKKKG..../..GKKKKG..../..BBBBBB..../..BBGGBB..../..RRGGBB..../..RRGGBB..../..RRGGBB..../..RRGGBBRR../..RRGGBBRRYY/..RRGGBB..YY/..KKYYKK..../..BBYYBB..../..BBBBBB..../....BBBB..../....LLGG..../....LLGG..../..GGLLGG..../..GG..GG..../KKGG..KK..../KK....KK..../KKKK..KK..../..KK..KKKK..',
+  '............/..KBKBK...../..BKBKBK..../.BKBKBKBKBBB/.KBHHHHHHH../.BHHHHHHYY../.BHHHHYYYYYY/..HHHHYYYY../..HHYYYYYY../..HHKKYY..../..GKKKKG..../..GKKKKG..../..BBBBBB..../..BBGGBB..../..BBGGBB..../..BBGGBB..../..BBGGBB..../..BBGGGG..../..BBRRGGYY../..RRRRRRYY../..KKKKKK..../..BBBBBB..../....BBRRLL../....BB..GG../....GG..GG../....GG..GG../....GGLLGG../..KKGGLL..../..KKKK....../..KKKK....../..KKKK....../....KKKK....',
+  '............/............/..KBKBK...../..BKBKBK..../.BKBKBKBKBBB/.KBHHHHHHH../.BHHHHHHYY../.BHHHHYYYYYY/..HHHHYYYY../..HHYYYYYY../..HHKKYY..../..GKKKKG..../..GKKKKG..../..BBBBBB..../..BBGGBB..../..BBGGBB..../..BBGGGG..../..BBRRGGGG../YYBBRRRRGGYY/YYBBBBRR..YY/YYRRRRRR..../..KKKKKK..../..BBBBRR..../....BBRRHH../....BB..GG../....GG..GG../..GGGG..GG../..GG....GG../..GG....KK../KKKK....KK../KK......KK../KKKK....KKKK',
+  '............/..KBKBK...../..BKBKBK..../.BKBKBKBKBBB/.KBHHHHHHH../.BHHHHHHYY../.BHHHHYYYYYY/..HHHHYYYY../..HHYYYYYY../..HHKKYY..../..GKKKKG..../..GKKKKG..../..BBBBBB..../..BBGGBB..../..BBGGBB..../..BBGGBB..../..BBGGGG..../..BBRRGGYY../..BBBBRRYY../..RRRRRR..../..BBBBBB..../..BBBBBB..../....BBRR..../....BBRR..../....GGLL..../....GGLL..../..GGGGLL..../..GG..LL..../KKGG..KK..../KK....KK..../KKKK..KK..../..KK..KKKK..',
+  '............/..KBKBK...../..BKBKBK..../.BKBKBKBKBBB/.KBHHHHHHH../.BHHHHHHYY../.BHHHHYYYYYY/..HHHHYYYY../..HHYYYYYY../..HHKKYY..../..GKKKKG..../..GKKKKG..../..BBBBBB..../..BBGGBB..../..BBGGBB..../..BBGGBB..../..BBGGBB..../..BBGGBB..../..BBGGYY..../..KKKKYY..../..GGGGGG..../..GGGGGG..../....GGGGGG../....LL..GG../....LL..GG../....GG..GG../....GGKKGG../..KKKKGGGG../..KKKKGG..../..KKKK....../..KKKK....../....KKKK....',
+  '............/............/..KBKBK...../..BKBKBK..../.BKBKBKBKBBB/.KBHHHHHHH../.BHHHHHHYY../.BHHHHYYYYYY/..HHHHYYYY../..HHYYYYYY../..HHKKYY..../..HKKKKH..../..HKKKKH..../..BBBBBB..../..BBGGBB..../..GGGGBB..../..GGRRBB..../..GGBBBB..../..GGBBBBGG../..GGBBBBGGYY/..GGKKKK..YY/..YYGGGG..../..YYGGGG..../....LLGGGG../....LL..GG../....LL..GG../..GGGG..GG../..GG....GG../..GG....KK../KKKK....KK../KK......KK../KKKK....KKKK'
+ ],
+ [ // Back
+  '............/...KBKBK..../..KBKBKBK.../..BKBKBKB.../..BBBBBBB.../..HBBBBBH.../..HBBBBBH.../..HHHHHHH.../..YYHHHYY.../....YYY...../..BBBBBBB.../.KBBBBBBBK../.RRRRRRRRR../.RRRRRRRRR../.GBBBBBBBG../.GBBBBBBBG../.GBBBBBBBG../.GBBBBBBBG../.YKKKKKKKY../.YGGGGGGGY../.YGGGGGGGY../..GG...HH.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..KK...KK.../..KK...KK.../..KK...KK.../..KK...KK...',
+  '............/...KBKBK..../..KBKBKBK.../..BKBKBKB.../..BBBBBBB.../..HBBBBBH.../..HBBBBBH.../..HHHHHHH.../..YYHHHYY.../....YYY...../..BBBBBBB.../.KBBBBBBBK../.RRRRRRRRR../.RRRRRRRRR../.GBBBBBBBG../.GBBBBBBBG../.GBBBBBBBG../.GBBBBBBBG../.YKKKKKKKY../.YGGGGGGGY../.YGGGGGGGY../..HH...GG.../..HH...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..KK...GG.../..KK...GG.../..KK...KK.../..KK...KK.../.......KK.../.......KK...',
+  '............/...KBKBK..../..KBKBKBK.../..BKBKBKB.../..BBBBBBB.../..HBBBBBH.../..HBBBBBH.../..HHHHHHH.../..YYHHHYY.../....YYY...../..BBBBBBB.../.KBBBBBBBK../.RRRRRRRRR../.RRRRRRRRR../.GBBBBBBBG../.GBBBBBBBG../.GBBBBBBBG../.GBBBBBBBG../.YKKKKKKKY../.YGGGGGGGY../.YGGGGGGGY../..HH...GG.../..HH...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..KK...GG.../..KK...GG.../..KK...KK.../..KK...KK.../.......KK...',
+  '............/...KBKBK..../..KBKBKBK.../..BKBKBKB.../..BBBBBBB.../..HBBBBBH.../..HBBBBBH.../..HHHHHHH.../..YYHHHYY.../....YYY...../..BBBBBBB.../.KBBBBBBBK../.RRRRRRRRR../.RRRRRRRRR../.GBBBBBBBG../.GBBBBBBBG../.GBBBBBBBG../.GBBBBBBBG../.YKKKKKKKY../.YGGGGGGGY../.YGGGGGGGY../..HH...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..KK...KK.../..KK...KK.../..KK...KK.../..KK...KK...',
+  '............/...KBKBK..../..KBKBKBK.../..BKBKBKB.../..BBBBBBB.../..HBBBBBH.../..HBBBBBH.../..HHHHHHH.../..YYHHHYY.../....YYY...../..BBBBBBB.../.KBBBBBBBK../.RRRRRRRRR../.RRRRRRRRR../.GBBBBBBBG../.GBBBBBBBG../.GBBBBBBBG../.GBBBBBBBG../..KKKKKKKY../..GGGGGGG.../..GGGGGGG.../..GG...HH.../..GG...GG.../..GG...HH.../..GG...HH.../..GG...KK.../..GG...KK.../..GG...KK.../..GG...KK.../..KK......../..KK......../..KK........',
+  '............/...KBKBK..../..KBKBKBK.../..BKBKBKB.../..BBBBBBB.../..HBBBBBH.../..HBBBBBH.../..HHHHHHH.../..YYHHHYY.../....YYY...../..BBBBBBB.../.KBBBBBBBK../.RRRRRRRRR../.RRRRRRRRR../.GBBBBBBBG../.GBBBBBBBG../.GBBBBBBBG../.GBBBBBBBG../.YKKKKKKKY../.YGGGGGGGY../..GGGGGGG.../..GG...HH.../..GG...HH.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...KK.../..GG...KK.../..KK...KK.../..KK...KK.../..KK........'
+ ]
+]
+const supportingCast=[
+ // Watson
+  '...KKKKK..../..KKKKKKK.../..KKKKKKK.../..GGGGGGG.../KKKKKKKKKKK./..HYYYYYH.../..YIYYYIY.../..YYBBBYY.../..YBBYBBY.../....YYY...../.GGGYYYGGG../.GGGWRWGGG../.GKGWRWGKG../.GGGWWWGGG../.GGGGWGGGG../.GGGGYGGGG../.GGGGGGGGG../.GGGGYGGGG../.YGGKKKGGY../.YGGGGGGGY../.YGGGGGGGY../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...HH.../..GG...HH.../..KK...KK.../..KK...KK.../..KK...KK.../..KK...KK...',
+ // Lestrade
+  '....KYK...../...KKKKK..../..KKKYKKK.../..KKYYYKK.../.KKKKKKKKK../..YBBBBBY.../..YIYYYIY.../..YYKKKYY.../..YKKYKKY.../....YYY...../.NNNYYYNNN../.NNNWRWNNN../.NUNWRWNUN../.NNNWWWNNN../.NNNNWNNNN../.NNNNYNNNN../.NNNNNNNNN../.NNNNYNNNN../.YKKHYHKKY../.YNNNNNNNY../.YNNNNNNNY../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...HH.../..GG...HH.../..KK...KK.../..KK...KK.../..KK...KK.../..KK...KK...',
+ // Ada
+  '....KKK...../...KKKKK..../..KKKKKKK.../.KKCCCKKKK../.KKKYYKKKK../.KYYYYYYYK../.KYKYYYKYK../.KYYYYYYYK../.KKYYRYYKK../.KK.YYY.KK../.TTTYYYTTT../.TTWWWWWTT../TTCTWWWTCTT./TTCTCWCTCTT./.TTTCYCTTT../.TTTTTTTTT../.TCCCCCCCT../.TTTTTTTTT../.YTTTTTTTY../.YTTCTCTTY../.YTTCTCTTY../.TTTCTCTTT../.TTTCTCTTT../.TTTCTCTTT../.TTCTTTCTT../TTTCTTTCTTT./TTTCTTTCTTT./TTTCTTTCTTT./TTTTTTTTTTT./CCCCCCCCCCC./..KK...KK.../..KK...KK...',
+ // Vale
+  '...HHHH...../..HHHHHH..../..HHHHHHH.../.KGHHHHHHH../.GHHHHHHYY../.GHHHHYYYYYY/..HHHHYYYY../..HHYYYYYY../..HHKKYY..../..GKKKKG..../..GKKKKG..../..GGGGGG..../..GGGGGG..../..KKGGGG..../..KKGGGG..../..KKGGGG..../..KKGGGGKK../..KKGGGGKKYY/..KKGGGG..YY/..KKYYKK..../..GGYYGG..../..GGGGGG..../....GGGG..../....LLGG..../....LLGG..../..GGLLGG..../..GG..GG..../KKGG..KK..../KK....KK..../KKKK..KK..../..KK..KKKK..',
+ // Rook
+  '..KKKKKKK.../..KKKKKKK.../..KKKKKKK.../..RRRRRRR.../KKKKKKKKKKK./..GYYYYYG.../..YIYYYIY.../..YYKKKYY.../..GYYYYYG.../...GGGGG..../.KKKYYYKKK../.KKKWRWKKK../.KGKWRWKGK../.KKKWWWKKK../.KKKKWKKKK../.KKKKYKKKK../.KKKKKKKKK../.KKKKYKKKK../.YKKKKKKKY../.YKKKKKKKY../.YKKKKKKKY../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...HH.../..GG...HH.../..KK...KK.../..KK...KK.../..KK...KK.../..KK...KK...',
+ // Pike
+  '............/...GGGGG..../..GGGGGGG.../.GGGGGGGGG../.KKKKKKKKK../..HYYYYYH.../..YIYYYIY.../..HYYYYYH.../..HHHYHHH.../...HHHHH..../.BBBHHHBBB../.BBBHHHBBB../.BKBHHHBKB../.BBBGHGBBB../.BBBBWBBBB../.BBBBYBBBB../.BBBBBBBBB../.BBBBYBBBB../.YKKLLLKKY../.YBBBBBBBY../.YBBBBBBBY../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...GG.../..GG...HH.../..GG...HH.../..KK...KK.../..KK...KK.../..KK...KK.../..KK...KK...',
+ // Registrar
+  '...KKKKK..../..KKKKKKK.../..KPPPPPK.../.KKKKKKKKK../.KKYYYYYKK../.KYYYYYYYK../.KYKYYYKYK../.KYYYYYYYK../.KKYYRYYKK../.KK.YYY.KK../.VVVYYYVVV../.VVWWWWWVV../VVPVWWWVPVV./VVPVPWPVPVV./.VVVPYPVVV../.VVVVVVVVV../.VPPPPPPPV../.VVVVVVVVV../.YVVVVVVVY../.YVVPVPVVY../.YVVPVPVVY../.VVVPVPVVV../.VVVPVPVVV../.VVVPVPVVV../.VVPVVVPVV../VVVPVVVPVVV./VVVPVVVPVVV./VVVPVVVPVVV./VVVVVVVVVVV./PPPPPPPPPPP./..KK...KK.../..KK...KK...'
+]
+function person(x,y,d,f,k=0){
+ const rows=(k?supportingCast[k-1]:holmesFrames[Math.abs(d)][f]).split('/')
+ const left=Math.round(x)-6,top=Math.round(y)-rows.length
+ rows.forEach((row,j)=>{
+  for(let i=0;i<12;i++){
+   const color=spriteColors[row[d===-1?11-i:i]]
+   if(color)r(left+i,top+j,1,1,color)
+  }
+ })
+}
+const rooms=[
+['Meridian House','n1','Watson waits beneath the gas lamp. Beyond the iron gates, the clock of Meridian House is still striking midnight.','Watson',1],
+['Entrance Hall','s0 w2 e3 n4','Inspector Lestrade guards the stairs. A trail of black grease leads west to the study. The laboratory lies east.','Lestrade',2],
+['The Study','e1','Inventor Silas Vale lies beneath his great clock. One hand is closed. A letter rests on the desk.'],
+['The Laboratory','w1 n6 d5','Ada Vale stands by a workbench. A curious brass plate is bolted to the bench beside a locked cellar hatch.','Ada',3],
+['Portrait Gallery','s1','Edmund Rook, Vale’s partner, turns a ring on his finger. A phonograph sits beneath the portraits.','Rook',5],
+['The Cellar','u3','A brass chair inside a humming ring. On its console are three year dials and a socket. Examine the machine.'],
+['Winter Garden','s3','White roses climb the glass. A gardener’s box stands open, a scrap of paper caught in its latch.'],
+['Crystal Palace','e8 w9','Through the glass roof of the Great Exhibition you see a sky free of rain. The machine ticks behind you. A registry lies east and a forge west.'],
+['Patent Registry','w7','A registrar watches over the exhibition ledger. A brass notice reads “Quote the exhibit number.”','Registrar',7],
+['The Clockmaker’s Forge','e7','A young Silas Vale is filing a curious steel tooth at his forge. His prototype clock stands open.','Vale',4],
+['The Demonstration','e11 w12','Seven years before the murder. The time machine has appeared in the hall. A waltz drifts from the gallery to the east. Roses scent the west door.'],
+['Music Gallery','w10','A polished phonograph turns in silence. Its recording horn points through the wall vent into the garden. A wax cylinder is missing.'],
+['Summer Garden','e10','Pike the gardener is tying up red roses. A little box rests on the potting bench.','Pike',6]
+]
+const names={n:'North',s:'South',e:'East',w:'West',u:'Up',d:'Down'},arrows={n:'↑',s:'↓',e:'→',w:'←',u:'↗',d:'↘'}
+let S,px,py,dir,target,keys={},last='',flash=0
+const here=()=>rooms[S.room], exits=()=>here()[1].split(' '),year=()=>S.room<7?1895:S.room<10?1851:1888
+function say(t){$('#story').textContent=t}
+function panel(title,t){keys={};$('h2').textContent=title;$('dialog p').textContent=t;$('dialog').showModal()}
+$('#close').onclick=()=>$('dialog').close()
+function enter(n,from='',msg=''){
+ S.room=n;keys={};target=null;dir=1;px=from==='e'?27:from==='w'?370:from?161:177;py=from==='s'?122:140
+ background(n);$('#place').textContent=here()[0];$('#date').textContent=['London · 14 Nov 1895','Hyde Park · 1 May 1851','London · 9 Jun 1888'][n<7?0:n<10?1:2]
+ $('#paths').innerHTML='<span class="label">Exits</span>'+exits().map(v=>'<button data-c="'+v[0]+'">'+arrows[v[0]]+' '+rooms[+v.slice(1)][0]+'</button>').join('')
+ input.placeholder='Try “'+(here()[3]?'talk to '+here()[3]:['','','examine body','','','examine machine','read scrap','travel 1888','','','','examine phonograph'][n])+'”'
+ say(msg||description())
+}
+function description(){return here()[2].replace('a locked',S.open?'an open':'a locked').replace('One hand is closed.',S.key?'His palm bears the imprint of a key.':'One hand is closed.').replace('A wax cylinder is missing.',S.audio?'The cylinder rests on its spindle.':'A wax cylinder is missing.')}
+function start(){S={notes:[]};enter(0,'','“Holmes! Silas Vale has been murdered.” Watson pulls you under the gas lamp. “His clock struck thirteen. On the last stroke, he fell.”')}
+function move(d){
+ const e=exits().find(v=>v[0]===d)
+ if(!e)return say('No way through there. Follow one of the marked exits.')
+ if(d==='d'&&!S.open){if(!S.key)return say('The hatch is locked. Vale kept the key on his person.');S.open=true}
+ enter(+e.slice(1),d)
+}
+function note(id,t,detail=t){if(!S[id]){S[id]=true;S.notes.push(t)}say(detail)}
+function hint(){
+ if(S.won)return say("Case closed. Open the casebook to review your deductions.")
+ let [n,t]=!S.key?[2,'Examine Vale’s body.']:!S.tooth?[2,'Examine the great clock.']:!S.letter?[2,'Read the letter on the desk.']:!S.ring?[4,'Examine Rook’s ring.']:!S.plate?[3,'Read the brass plate.']:!S.scrap?[6,'Read the scrap in the box.']:!S.power?[5,'Examine the machine, then insert the key.']:!S.forge?[9,'Talk to young Vale about the tooth.']:!S.record?[8,'Type LOOK UP followed by the number on the tooth.']:!S.wax?[12,'Open the box with the word on the scrap.']:!S.audio?[11,'Play the cylinder on the phonograph.']:[1,'Accuse the owner of the ring.']
+ if(n===S.room)return say(t)
+ const hub=x=>x<7?5:x<10?7:10
+ if(hub(n)!==hub(S.room)){if(S.room===hub(S.room))return say('Travel '+(n<7?1895:n<10?1851:1888)+' from here.');n=hub(S.room)}
+ let q=[[S.room]],seen=new Set()
+ while(q.length){let p=q.shift(),a=p.at(-1);if(a===n)return say('Head to '+rooms[p[1]][0]+' next. Your destination is '+rooms[n][0]+'.');if(seen.has(a))continue;seen.add(a);for(let e of rooms[a][1].split(' '))q.push([...p,+e.slice(1)])}
+}
+function command(raw){
+ let c=raw.toLowerCase().replace(/[^a-z0-9 ]/g,'').replace(/\b(the|a|an|please|my|at)\b/g,' ').trim().replace(/ +/g,' ')
+ if(raw.trim()==="?")c="help"
+ if(!c)return
+ let n=S.room,has=re=>re.test(c),talk=has(/^(talk|ask|speak|question|interview|greet|hello|consult)/)
+ if(c==='restart')return say('Type RESTART YES to begin again. A manual save will be preserved.')
+ if(c==='restart yes')return start()
+ if(has(/^(save|restore|load)( game)?$/)){
+ try{let slot='holmes13.v1';if(c.startsWith('save')){localStorage.setItem(slot,JSON.stringify(S));return say('Game saved in this browser. Type RESTORE to return here.')}
+ let data=localStorage.getItem(slot);if(!data)return say('No saved game in this browser.');S=JSON.parse(data);enter(S.room);return}
+ catch{return say('Local storage unavailable. You can still play in this tab.')}}
+ if(has(/^(help|commands|\?)$/))return panel('How to investigate','Type a command and press Enter. Try LOOK, EXAMINE CLOCK, READ LETTER, TALK TO ADA, TAKE KEY, USE KEY ON HATCH or ACCUSE followed by a name.\n\nMove with N, S, E, W, UP or DOWN, or select an exit. Walk with the arrow keys or click the scene. At a boundary keep walking to change rooms. You can investigate anything in your current room from any position.\n\nNOTES opens your casebook. I lists items. HINT gives the next step. SAVE and RESTORE use one slot in this browser. Press Escape to close a panel.')
+ if(has(/^(i|inv|inventory|items|pockets)$/))return panel('In your pockets',['Magnifying glass','Pocket watch',S.key&&!S.power&&'Brass key',S.tooth&&'Steel tooth · no. 417',S.scrap&&'Gardener’s scrap · ORPHEUS',S.wax&&!S.audio&&'Wax cylinder'].filter(Boolean).join('\n'))
+ if(has(/^(notes|casebook|clues|evidence|journal|notebook)$/))return panel('Casebook'+(S.won?' · Solved':''),'Silas Vale, inventor. Killed at midnight on 14 November 1895. Establish the method, motive and culprit. Report to Lestrade in the hall.\n\n'+S.notes.map((v,i)=>(i+1)+'. '+v).join('\n\n'))
+ if(c==='hint')return hint()
+ if(has(/^(look|l|look around|look room|examine room|where am i|exits|map)$/))return say(description())
+ if(n===0&&/^(in|inside|enter|go in|go inside|open gate|open door)$/.test(c))return move('n')
+ if(n===1&&/^(out|outside|leave|go outside)$/.test(c))return move('s')
+ let dest=c.replace(/^(go|walk|move|enter|head|climb|run)( to| into)? /,'')
+ for(let e of exits()){let d=e[0],name=rooms[+e.slice(1)][0].toLowerCase().replace(/^the /,'');if([d,names[d].toLowerCase(),name,...name.split(' '),d==='d'?'downstairs':'-',d==='u'?'upstairs':'-',n===0?'house':'-'].includes(dest))return move(d)}
+ if(has(/^(accuse|arrest|name|solve|report)/)){
+ if(n!==1)return say('Make your accusation to Inspector Lestrade in the entrance hall.')
+ if(!has(/rook|edmund/))return say('Lestrade shakes his head. “Give me the name of the person who set that clock. Type ACCUSE and a surname.”')
+ if(!S.audio||!S.record||!S.ring||!S.tooth||!S.forge||!S.letter)return say('“A suspicion, Holmes? I need the mechanism, the owner’s mark, a motive and proof of his intent.” Check your casebook or type HINT.')
+ note('won','Case closed. Edmund Rook arrested.','CASE CLOSED  ◆  Edmund Rook arrested. Type NOTES to review the evidence.')
+ return panel('The thirteenth stroke','“Rook never entered the study at midnight,” I said.\n\n“Precisely, Watson. He wound the clock at supper. His extra tooth released the hammer on the thirteenth stroke, just as Vale bent to stop the bell. In the fresh wax he left the broken wing of his seal.”\n\nHolmes set the old recording turning. At the sound of his own voice, Rook sank into a chair. “He meant to give it all away.”\n\nLestrade closed the irons. “One thing, Holmes. How did you get that recording?”\n\n“Seven years of patient work, Inspector.”\n\n◆  THE END')}
+ if(has(/travel|return|go back|1851|1888|1895|time machine|use machine|enter machine|activate machine/)&&!has(/examine|inspect|look|read|key/)){
+ if(![5,7,10].includes(n))return say('Go back to the time machine first.')
+ if(!S.power)return say('The socket is empty. Insert the brass key.')
+ let y=has(/1851/)?1851:has(/1888/)?1888:has(/1895|return|back/)?1895:0
+ if(!y)return say('Choose TRAVEL 1851, TRAVEL 1888 or TRAVEL 1895.')
+ if(y===year())return say('You are already there.')
+ flash=1;return enter(y===1895?5:y===1851?7:10,'time')}
+ if(talk&&here()[3]&&['watson','lestrade','rook','ada','pike','registrar','silas'].some(name=>c.includes(name)&&!here()[3].toLowerCase().includes(name)&&!(name==='silas'&&n===9)))return say('That person is elsewhere. You can speak to '+here()[3]+' here.')
+ if(talk&&here()[3]){
+ if(n===0)return say('“A single blow, Holmes. The study was locked from within. Ada was in the lab and Rook was with me at midnight. Lestrade is inside.”')
+ if(n===1)return say('“Rook wound the study clock at supper, as usual. Vale always stopped the bell himself. Find me proof and ACCUSE the culprit here.”')
+ if(n===3)return say('“Father hid a machine below the laboratory. His key fits both hatch and console. His partner Rook called it their private gold mine.”')
+ if(n===4)return say('“I was with the doctor when Silas died. Forty-four years of partnership and now this!” Rook covers his signet with his glove.')
+ if(n===8)return say('“To identify the owner of a mechanism, type LOOK UP and its exhibit number. The man at the forge can explain the marks.”')
+ if(n===9)return note('forge','1851 · Vale confirms the spare tooth releases a spring hammer on the thirteenth stroke.','“That tooth? My partner’s emergency release. At thirteen it fires a spring hammer to break glass. Put it in a house clock and it would kill a man! Look up its number in the registry.”')
+ if(n===12)return say('“I caught a gentleman testing the recording horn. I locked the cylinder in that box. The password is the name of a musician who went to the underworld.”')}
+ if(n===0&&has(/gate|door|house|inside|enter/))return say('The gates stand open. Go north into the hall.')
+ if(n===2){
+ if(has(/clock|gear|tooth|hammer|wax|mechanism|bell/))return note('tooth','A steel tooth stamped 417 triggered the clock hammer. Fresh wax bears a raven with a chipped wing.','Behind the dial, a spring hammer points straight at Vale’s temple. You pocket an extra steel tooth stamped 417. Fresh sealing wax on the catch shows a raven with a chipped wing.')
+ if(has(/body|corpse|hand|vale|silas|key|dead|inventor|palm|fist|search/))return S.key?say('One blow to the temple. The height matches the clock hammer.'):note('key','A brass key was clenched in Vale’s hand.','A single bruise at the temple. You ease a brass key from his fist. The bow reads “Laboratory cellar”.')
+ if(has(/desk|letter|paper|note/))return note('letter','Vale planned to give the patents away this morning, ending Rook’s monopoly.','“Dear Ada, at nine I shall sign our patents over to the public. Edmund will lose his monopoly. He has threatened me before, but time belongs to everyone. — Father”')}
+ if(n===3){
+ if(has(/plate|bench|instructions/))return note('plate','Machine settings · 1851 exhibition, 1888 rehearsal, 1895 home.','“Below this hatch lies my time machine. Insert key. Type TRAVEL 1851 for the exhibition, TRAVEL 1888 for the rehearsal, RETURN for home.”')
+ if(has(/hatch|key|cellar|unlock|open/))return move('d')}
+ if(n===4&&has(/ring|rook|signet|edmund|seal|glove/))return note('ring','Rook wears a raven signet with a chip in its left wing.','Through your lens you see a silver raven. A chip mars its left wing. A speck of red wax still clings to the cut.')
+ if(n===6&&has(/box|scrap|paper|latch|note|rose|search/))return note('scrap','Pike’s 1888 box password was ORPHEUS.','You take the scrap. “9 June 1888. New word for the cylinder box — ORPHEUS. Pike.” The box itself is empty.')
+ if(n===5&&has(/key|socket|power|start|turn on|insert|unlock/))return note('power','The time machine is active. TRAVEL 1851, TRAVEL 1888 or RETURN at its console.','The key locks into place. Light floods the ring. Type TRAVEL 1851 or TRAVEL 1888. RETURN brings you home from either landing.')
+ if([5,7,10].includes(n)&&has(/machine|chair|console|dial|ring|brass/))return say(S.power?'The time machine awaits a setting. TRAVEL 1851, TRAVEL 1888 or RETURN.':'A time machine! Three dates are engraved on the console. 1851, 1888, 1895. A socket matches the key in your pocket. Try INSERT KEY.')
+ if(n===8&&has(/417|show tooth|give tooth/)&&S.tooth)return note('record','1851 · Exhibit 417, sole owner Edmund Rook. The hammer release was his private design.','The registrar runs a finger down the ledger. “No. 417. Spring hammer and timing tooth. One specimen issued to the sole proprietor, Edmund Rook.”')
+ if(n===8&&has(/ledger|notice|book|registry|look up|number|\d/))return say('“Quote the number stamped on your evidence. LOOK UP followed by three digits.”')
+ if(n===9&&has(/forge|clock|prototype|tooth|vale/))return say('A spring hammer sits under a glass cover. Talk to Vale about the mechanism.')
+ if(n===12&&has(/orpheus|box|cylinder|open|unlock|password|bench/))return S.wax?say('The box is empty now.'):has(/orpheus/)?note('wax','1888 · Pike preserved a wax recording of the rehearsal.','The lock clicks. You take a wax cylinder marked “Rehearsal”. The gallery phonograph should play it.'):say('A word lock. Type OPEN BOX followed by the password. Might a note survive in the winter garden of 1895?')
+ if(n===11&&has(/play|cylinder|phonograph|horn|vent|wax|listen|record/))return !S.wax?say('A cylinder would fit here. The gardener keeps the recordings.'):note('audio','1888 · Rook threatened to rig the clock if Vale gave away the patents.','The wax crackles. Rook’s voice! “Sign away my patents, Silas, and I’ll fit my old tooth to your clock. You’ll hear twelve strokes. You won’t hear the thirteenth.”')
+ if(n===4&&has(/phonograph|play|cylinder/))return say('The spindle has rusted through. You need to find this instrument in its prime.')
+ if(has(/watch|time/))return say('Your watch reads midnight, no matter the year.')
+ if(has(/lens|magnifying|glass/))return say('Holmes uses his lens automatically when you examine an object.')
+ if(has(/tooth|417/)&&S.tooth)return say('The steel tooth is stamped 417. The figures match the exhibit numbers used in 1851.')
+ if(here()[3]&&c.includes(here()[3].toLowerCase()))return say(here()[3]+' looks up. Try TALK TO '+here()[3].toUpperCase()+'.')
+ if(has(/window|lamp|portrait|rose|book|sky|street|stairs|tree/))return say('Holmes studies it briefly. “Nothing to detain us here, Watson.”')
+ say('“'+raw.slice(0,52)+'” — Try LOOK for nearby objects, HELP for commands or HINT for a lead.')
+}
+function run(t){if(!t.trim())return;last=t;input.value='';command(t);if(!$('dialog').open&&matchMedia('(pointer:fine)').matches)input.focus({preventScroll:true})}
+$('form').onsubmit=e=>{e.preventDefault();run(input.value)}
+document.onclick=e=>{if(e.target.dataset.c)run(e.target.dataset.c)}
+const dirs={ArrowUp:'n',ArrowDown:'s',ArrowLeft:'w',ArrowRight:'e'}
+onkeydown=e=>{if($('dialog').open)return
+ if(e.key==='F3'){e.preventDefault();input.value=last;return}
+ if(dirs[e.key]&&!input.value){e.preventDefault();keys[dirs[e.key]]=true;target=null}
+ else if(e.key.length===1&&!e.ctrlKey&&!e.metaKey)input.focus({preventScroll:true})}
+onkeyup=e=>delete keys[dirs[e.key]]
+onblur=()=>keys={}
+screenCanvas.onclick=e=>{let b=screenCanvas.getBoundingClientRect();target=[Math.max(10,Math.min(389,(e.clientX-b.left)*400/b.width)),Math.max(118,Math.min(153,(e.clientY-b.top)*156/b.height))]}
+let prev=0
+function frame(t){
+ let dt=Math.min(.05,(t-prev)/1000);prev=t
+ let dx=(keys.e?1:0)-(keys.w?1:0),dy=(keys.s?1:0)-(keys.n?1:0)
+ if(target){dx=target[0]-px;dy=target[1]-py;if(Math.hypot(dx,dy)<3){target=null;dx=dy=0}}
+ let len=Math.hypot(dx,dy)
+ if(len){dir=Math.abs(dx)>Math.abs(dy)?Math.sign(dx):dy<0?2:0;px+=dt*65*dx/len;py+=dt*65*dy/len
+ let edge=px<8?'w':px>392?'e':py<116?'n':py>155?'s':''
+ if(edge){px=Math.max(8,Math.min(392,px));py=Math.max(116,Math.min(155,py))
+ if(edge==='n'&&S.room===5)edge='u';if(edge==='s'&&S.room===3)edge='d'
+ if(exits().some(v=>v[0]===edge)){keys={};move(edge)}}}
+ g=ctx;g.drawImage(bg,0,0)
+ if(!S.room){for(let i=0;i<115;i++){let y=(i*97+t*.071)%156,x=(i*53-y*.32+400)%400;line(x,y,x-1,y+3,'#b3dcff48')}}
+ if([5,7,10].includes(S.room)&&S.power){for(let i=0;i<12;i++){let a=t/800+i*.524;r(199+39*Math.sin(a),61+39*Math.cos(a),2,2,cream)}}
+ if(here()[4]){let x=S.room?291:259;oval(x,130,11,2,'#0007');person(x,130,0,0,here()[4])}
+ oval(Math.round(px),Math.round(py),10,2,'#0007');person(px,py,dir,len?Math.floor(t/100)%6:0)
+ if(flash>0){r(0,0,400,156,'rgba(176,255,245,'+flash+')');flash-=dt*1.7}
+ requestAnimationFrame(frame)}
+start();requestAnimationFrame(frame)
+</script></html>
